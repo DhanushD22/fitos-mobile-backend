@@ -1,0 +1,399 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  role         UserRole
+  fcmToken     String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  client       Client?
+  trainer      Trainer?
+
+  @@map("users")
+}
+
+model Trainer {
+  id                 String            @id @default(uuid())
+  userId             String            @unique
+  name               String
+  phone              String?
+  bio                String?
+  avatarUrl          String?
+  subscriptionStatus String?
+  trialEndsAt        DateTime?
+  isArchived         Boolean           @default(false)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  clients            Client[]
+  dietPlans          DietPlan[]
+  exercises          Exercise[]
+  messages           Message[]         @relation("TrainerMessages")
+  notifications      Notification[]    @relation("TrainerNotifications")
+  user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workoutTemplates   WorkoutTemplate[]
+
+  @@map("trainers")
+}
+
+model Client {
+  id                 String              @id @default(uuid())
+  userId             String              @unique
+  trainerId          String
+  name               String
+  phone              String?
+  avatarUrl          String?
+  gender             Gender?
+  dateOfBirth        DateTime?
+  height             Float?
+  fitnessGoal        FitnessGoal?
+  joiningDate        DateTime            @default(now())
+  isActive           Boolean             @default(true)
+  notes              String?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  trainer            Trainer             @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dietAssignments    DietAssignment[]
+  mealSubmissions    MealSubmission[]
+  messages           Message[]           @relation("ClientMessages")
+  notifications      Notification[]      @relation("ClientNotifications")
+  progressLogs       ProgressLog[]
+  progressPhotos     ProgressPhoto[]
+  workoutAssignments WorkoutAssignment[]
+  workoutLogs        WorkoutLog[]
+
+  @@index([trainerId])
+  @@map("clients")
+}
+
+model Exercise {
+  id                String             @id @default(uuid())
+  trainerId         String?
+  name              String
+  category          String?
+  description       String?
+  videoUrl          String?
+  isGlobal          Boolean            @default(false)
+  isArchived        Boolean            @default(false)
+  createdAt         DateTime           @default(now())
+  trainer           Trainer?           @relation(fields: [trainerId], references: [id])
+  templateExercises TemplateExercise[]
+
+  @@map("exercises")
+}
+
+model WorkoutTemplate {
+  id          String               @id @default(uuid())
+  trainerId   String
+  name        String
+  description String?
+  isArchived  Boolean              @default(false)
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+  assignments WorkoutAssignment[]
+  days        WorkoutTemplateDay[]
+  trainer     Trainer              @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+
+  @@index([trainerId])
+  @@map("workout_templates")
+}
+
+model WorkoutTemplateDay {
+  id          String             @id @default(uuid())
+  templateId  String
+  weekDay     WeekDay
+  label       String?
+  sortOrder   Int                @default(0)
+  exercises   TemplateExercise[]
+  workoutLogs WorkoutLog[]
+  template    WorkoutTemplate    @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@map("workout_template_days")
+}
+
+model TemplateExercise {
+  id          String             @id @default(uuid())
+  dayId       String
+  exerciseId  String
+  sets        Int
+  reps        Int
+  weightKg    Float?
+  restSeconds Int?
+  notes       String?
+  sortOrder   Int                @default(0)
+  day         WorkoutTemplateDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  exercise    Exercise           @relation(fields: [exerciseId], references: [id])
+  logSets     WorkoutLogSet[]
+
+  @@map("template_exercises")
+}
+
+model WorkoutAssignment {
+  id          String          @id @default(uuid())
+  clientId    String
+  templateId  String
+  startDate   DateTime        @default(now())
+  endDate     DateTime?
+  isActive    Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  client      Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  template    WorkoutTemplate @relation(fields: [templateId], references: [id])
+  workoutLogs WorkoutLog[]
+
+  @@index([clientId])
+  @@map("workout_assignments")
+}
+
+model WorkoutLog {
+  id              String              @id @default(uuid())
+  clientId        String
+  assignmentId    String?
+  templateDayId   String?
+  date            DateTime            @default(now())
+  durationMinutes Int?
+  notes           String?
+  isCompleted     Boolean             @default(false)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  sets            WorkoutLogSet[]
+  assignment      WorkoutAssignment?  @relation(fields: [assignmentId], references: [id])
+  client          Client              @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  templateDay     WorkoutTemplateDay? @relation(fields: [templateDayId], references: [id])
+
+  @@index([clientId])
+  @@map("workout_logs")
+}
+
+model WorkoutLogSet {
+  id                 String            @id @default(uuid())
+  workoutLogId       String
+  templateExerciseId String?
+  exerciseName       String
+  setNumber          Int
+  targetReps         Int?
+  targetWeightKg     Float?
+  actualReps         Int
+  actualWeightKg     Float?
+  isCompleted        Boolean           @default(true)
+  createdAt          DateTime          @default(now())
+  templateExercise   TemplateExercise? @relation(fields: [templateExerciseId], references: [id])
+  workoutLog         WorkoutLog        @relation(fields: [workoutLogId], references: [id], onDelete: Cascade)
+
+  @@map("workout_log_sets")
+}
+
+model DietPlan {
+  id            String           @id @default(uuid())
+  trainerId     String
+  name          String
+  description   String?
+  totalCalories Int?
+  isArchived    Boolean          @default(false)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  assignments   DietAssignment[]
+  meals         DietMeal[]
+  trainer       Trainer          @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+
+  @@index([trainerId])
+  @@map("diet_plans")
+}
+
+model DietMeal {
+  id              String           @id @default(uuid())
+  dietPlanId      String
+  mealType        MealType
+  label           String?
+  time            String?
+  calories        Int?
+  sortOrder       Int              @default(0)
+  items           DietMealItem[]
+  dietPlan        DietPlan         @relation(fields: [dietPlanId], references: [id], onDelete: Cascade)
+  mealSubmissions MealSubmission[]
+
+  @@map("diet_meals")
+}
+
+model DietMealItem {
+  id        String   @id @default(uuid())
+  mealId    String
+  name      String
+  quantity  String?
+  calories  Int?
+  protein   Float?
+  carbs     Float?
+  fat       Float?
+  sortOrder Int      @default(0)
+  meal      DietMeal @relation(fields: [mealId], references: [id], onDelete: Cascade)
+
+  @@map("diet_meal_items")
+}
+
+model DietAssignment {
+  id         String    @id @default(uuid())
+  clientId   String
+  dietPlanId String
+  startDate  DateTime  @default(now())
+  endDate    DateTime?
+  isActive   Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  client     Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  dietPlan   DietPlan  @relation(fields: [dietPlanId], references: [id])
+
+  @@index([clientId])
+  @@map("diet_assignments")
+}
+
+model MealSubmission {
+  id          String     @id @default(uuid())
+  clientId    String
+  dietMealId  String?
+  mealType    MealType
+  photoUrl    String
+  submittedAt DateTime   @default(now())
+  mealTime    DateTime?
+  clientNote  String?
+  status      MealStatus @default(PENDING)
+  trainerNote String?
+  reviewedAt  DateTime?
+  client      Client     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  dietMeal    DietMeal?  @relation(fields: [dietMealId], references: [id])
+
+  @@index([clientId])
+  @@map("meal_submissions")
+}
+
+model ProgressLog {
+  id             String   @id @default(uuid())
+  clientId       String
+  loggedAt       DateTime @default(now())
+  weightKg       Float?
+  bodyFatPercent Float?
+  waistCm        Float?
+  chestCm        Float?
+  hipsCm         Float?
+  armCm          Float?
+  thighCm        Float?
+  notes          String?
+  client         Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+  @@map("progress_logs")
+}
+
+model ProgressPhoto {
+  id         String   @id @default(uuid())
+  clientId   String
+  uploadedAt DateTime @default(now())
+  frontUrl   String?
+  sideUrl    String?
+  backUrl    String?
+  notes      String?
+  client     Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+  @@map("progress_photos")
+}
+
+model Message {
+  id            String        @id @default(uuid())
+  trainerId     String
+  clientId      String
+  sender        MessageSender
+  content       String
+  attachmentUrl String?
+  isRead        Boolean       @default(false)
+  sentAt        DateTime      @default(now())
+  client        Client        @relation("ClientMessages", fields: [clientId], references: [id], onDelete: Cascade)
+  trainer       Trainer       @relation("TrainerMessages", fields: [trainerId], references: [id], onDelete: Cascade)
+
+  @@index([trainerId, clientId, sentAt])
+  @@map("messages")
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  trainerId String?
+  clientId  String?
+  type      NotificationType
+  title     String
+  body      String
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+  metadata  Json?
+  client    Client?          @relation("ClientNotifications", fields: [clientId], references: [id], onDelete: Cascade)
+  trainer   Trainer?         @relation("TrainerNotifications", fields: [trainerId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+enum UserRole {
+  TRAINER
+  CLIENT
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum FitnessGoal {
+  WEIGHT_LOSS
+  MUSCLE_GAIN
+  MAINTENANCE
+  ENDURANCE
+  FLEXIBILITY
+  GENERAL_FITNESS
+}
+
+enum WeekDay {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+enum MealType {
+  BREAKFAST
+  LUNCH
+  DINNER
+  SNACK
+  PRE_WORKOUT
+  POST_WORKOUT
+}
+
+enum MealStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum MessageSender {
+  TRAINER
+  CLIENT
+}
+
+enum NotificationType {
+  WORKOUT_REMINDER
+  MEAL_REMINDER
+  PROGRESS_REMINDER
+  NEW_MESSAGE
+  MEAL_UPLOADED
+  WORKOUT_COMPLETED
+  WEIGHT_UPDATED
+  PROGRESS_PHOTO_UPLOADED
+  PLAN_UPDATED
+}
