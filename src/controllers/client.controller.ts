@@ -18,7 +18,8 @@ export const addClient = async (req: AuthRequest, res: Response, next: NextFunct
 
 export const listClients = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const clients = await ClientService.listClients(req.user!.profileId);
+    const status = (req.query.status as string) || 'active'; // 'active' | 'archived' | 'all'
+    const clients = await ClientService.listClients(req.user!.profileId, status);
     sendSuccess(res, 'Clients fetched', clients);
   } catch (err) { next(err); }
 };

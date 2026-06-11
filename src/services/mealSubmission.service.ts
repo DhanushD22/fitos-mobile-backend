@@ -3,15 +3,35 @@ import { prisma } from '../config/prisma';
 // ─── CLIENT: Submit meal ──────────────────────────────────────────────────────
 
 interface SubmitMealInput {
-  clientId:   string;
-  mealType:   string;
-  photoUrl:   string;   // Cloudinary URL — upload handled before calling this
+  clientId:    string;
+  mealType:    string;
+  photoUrl:    string;
   dietMealId?: string;
   clientNote?: string;
-  mealTime?:  string;   // ISO string
+  mealTime?:   string;
 }
 
 export const submitMeal = async (input: SubmitMealInput) => {
+  // Block duplicate meal type for today (except SNACK — multiple snacks allowed)
+  if (input.mealType !== 'SNACK') {
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+
+    const existing = await prisma.mealSubmission.findFirst({
+      where: {
+        clientId:    input.clientId,
+        mealType:    input.mealType as never,
+        submittedAt: { gte: todayStart },
+      },
+    });
+
+    if (existing) {
+      throw new Error(
+        `You already submitted ${_formatMealType(input.mealType)} today. Each meal can only be uploaded once per day.`
+      );
+    }
+  }
+
   return prisma.mealSubmission.create({
     data: {
       clientId:   input.clientId,
@@ -59,53 +79,72 @@ export const getPendingReviews = async (trainerId: string) => {
       client: { trainerId },
     },
     include: {
-      client: { select: { id: true, name: true, avatarUrl: true } },
+      client: { select: { id: true, name: true } },
     },
-    orderBy: { submittedAt: 'asc' },
-    take:    50,
+    orderBy: { submittedAt: 'desc' },
   });
 };
 
-// ─── TRAINER: Get client submissions ─────────────────────────────────────────
+// ─── TRAINER: Get client's submission history ─────────────────────────────────
 
 export const getClientSubmissions = async (
-  clientId:  string,
+  clientId: string,
   trainerId: string,
-  limit = 30
+  limit = 50
 ) => {
-  const client = await prisma.client.findFirst({ where: { id: clientId, trainerId } });
+  // Verify client belongs to trainer
+  const client = await prisma.client.findFirst({
+    where: { id: clientId, trainerId },
+  });
   if (!client) throw new Error('Client not found');
 
   return prisma.mealSubmission.findMany({
     where:   { clientId },
     orderBy: { submittedAt: 'desc' },
     take:    limit,
+    include: {
+      dietMeal: { select: { mealType: true, label: true } },
+    },
   });
 };
 
-// ─── TRAINER: Review a submission ────────────────────────────────────────────
+// ─── TRAINER: Review submission ───────────────────────────────────────────────
 
 export const reviewSubmission = async (
   submissionId: string,
   trainerId:    string,
-  status:       'APPROVED' | 'REJECTED',
+  status:       string,
   trainerNote?: string
 ) => {
-  // Verify this submission belongs to one of this trainer's clients
-  const submission = await prisma.mealSubmission.findFirst({
-    where:   { id: submissionId },
-    include: { client: true },
+  // Verify the submission belongs to this trainer's client
+  const sub = await prisma.mealSubmission.findFirst({
+    where: {
+      id:     submissionId,
+      client: { trainerId },
+    },
   });
-  if (!submission || submission.client.trainerId !== trainerId) {
-    throw new Error('Submission not found');
-  }
+  if (!sub) throw new Error('Submission not found');
 
   return prisma.mealSubmission.update({
     where: { id: submissionId },
     data: {
-      status:      status,
+      status:      status as never,
       trainerNote: trainerNote,
       reviewedAt:  new Date(),
     },
   });
 };
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function _formatMealType(type: string): string {
+  const map: Record<string, string> = {
+    BREAKFAST:    'Breakfast',
+    LUNCH:        'Lunch',
+    DINNER:       'Dinner',
+    SNACK:        'Snack',
+    PRE_WORKOUT:  'Pre-Workout',
+    POST_WORKOUT: 'Post-Workout',
+  };
+  return map[type] ?? type;
+}

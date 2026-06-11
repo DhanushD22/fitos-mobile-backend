@@ -35,10 +35,16 @@ export const addClient = async (input: AddClientInput) => {
 };
 
 // ─── List Clients ─────────────────────────────────────────────────────────────
+// status: 'active' (default) | 'archived' | 'all'
 
-export const listClients = async (trainerId: string) => {
+export const listClients = async (trainerId: string, status: string = 'active') => {
+  const where =
+    status === 'archived' ? { trainerId, isActive: false }
+  : status === 'all'      ? { trainerId }
+  :                         { trainerId, isActive: true };
+
   const clients = await prisma.client.findMany({
-    where: { trainerId, isActive: true },
+    where,
     select: {
       id: true, name: true, phone: true, avatarUrl: true,
       gender: true, height: true, fitnessGoal: true,

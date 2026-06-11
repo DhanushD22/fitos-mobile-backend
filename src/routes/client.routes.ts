@@ -5,6 +5,13 @@ import { authenticate, requireRole } from '../middleware/auth';
 const router = Router();
 router.use(authenticate);
 
+// ─── Client: own progress ─────────────────────────────────────────────────────
+// IMPORTANT: these MUST be declared BEFORE '/:clientId/progress', otherwise
+// Express matches '/my/progress' to ':clientId' (clientId="my") and applies the
+// TRAINER guard, giving CLIENTs a 403. (This was the bug.)
+router.get ('/my/progress',  requireRole('CLIENT'), ClientController.getMyProgressLogs);
+router.post('/my/progress',  requireRole('CLIENT'), ClientController.addMyProgressLog);
+
 // ─── Trainer: Client management ───────────────────────────────────────────────
 router.post  ('/',                requireRole('TRAINER'), ClientController.addClient);
 router.get   ('/',                requireRole('TRAINER'), ClientController.listClients);
@@ -17,9 +24,5 @@ router.get   ('/:clientId/progress',     requireRole('TRAINER'), ClientControlle
 router.post  ('/:clientId/progress',     requireRole('TRAINER'), ClientController.addProgressLog);
 router.patch ('/progress/:logId',        requireRole('TRAINER'), ClientController.updateProgressLog);
 router.delete('/progress/:logId',        requireRole('TRAINER'), ClientController.deleteProgressLog);
-
-// ─── Client: own progress ─────────────────────────────────────────────────────
-router.get ('/my/progress',  requireRole('CLIENT'), ClientController.getMyProgressLogs);
-router.post('/my/progress',  requireRole('CLIENT'), ClientController.addMyProgressLog);
 
 export default router;
