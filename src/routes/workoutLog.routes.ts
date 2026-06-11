@@ -13,10 +13,10 @@ router.patch ('/sets/:setId',                   requireRole('CLIENT'),  WorkoutL
 router.patch ('/:workoutLogId/complete',        requireRole('CLIENT'),  WorkoutLogController.completeWorkout);
 
 // ─── Client side — history ────────────────────────────────────────────────────
-router.get   ('/my/history',                    requireRole('CLIENT'),  WorkoutLogController.getWorkoutHistory);
+router.get   ('/my/history',                    requireRole('CLIENT'),  WorkoutLogController.getMyHistory);
 
 // ─── Trainer side — view a client's history + analytics ──────────────────────
-router.get   ('/clients/:clientId/history',     requireRole('TRAINER'), WorkoutLogController.getClientWorkoutHistory);
+router.get   ('/clients/:clientId/history',     requireRole('TRAINER'), WorkoutLogController.getClientHistory);
 router.get   ('/clients/:clientId/progression', requireRole('TRAINER'), WorkoutLogController.getStrengthProgression);
 
 export default router;
